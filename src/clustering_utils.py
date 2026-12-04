@@ -10,6 +10,36 @@ from sklearn.metrics import (
 )
 from scipy.cluster.hierarchy import dendrogram, linkage, fcluster, cophenet
 from scipy.spatial.distance import pdist
+# ============================================
+# PRÉTRAITEMENT COMPOSITIONNEL : zéros + CLR + lissage
+# ============================================
+
+def multiplicative_replacement(df, cols, delta_frac=0.65):
+    """Imputation des zéros (Martín-Fernández et al., 2003), somme=100% préservée."""
+    X = df[cols].copy().astype(float)
+    kappa = X.sum(axis=1)
+    delta_col = X.where(X > 0).min() * delta_frac
+    zero_mask = (X == 0)
+    sum_delta = zero_mask.mul(delta_col, axis=1).sum(axis=1)
+
+    X_repl = X.copy()
+    for col in cols:
+        X_repl[col] = np.where(
+            zero_mask[col],
+            delta_col[col],
+            X[col] * (kappa - sum_delta) / kappa
+        )
+    return X_repl
+# ============================================
+# ============================================
+def clr_transform(df, cols):
+    """Log-ratio centré (Aitchison, 1986)."""
+    log_X = np.log(df[cols])
+    geo_mean_log = log_X.mean(axis=1)
+    return log_X.sub(geo_mean_log, axis=0)
+
+
+
 # ============================================================
 # Pente (tendance linéaire) des shares, calculée uniquement sur 2000-2015
 # ============================================================
