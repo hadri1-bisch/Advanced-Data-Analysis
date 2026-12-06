@@ -5,6 +5,7 @@ from sklearn.gaussian_process.kernels import RBF, WhiteKernel, ConstantKernel
 from scipy.cluster.hierarchy import linkage, fcluster
 from scipy.special import softmax
 import numpy as np
+import matplotlib.pyplot as plt
 import pandas as pd
 
 from clustering_utils import multiplicative_replacement, clr_transform, calcul_pente
@@ -292,72 +293,71 @@ SELECTED_MODELS = {
 }
 
 
-def fit_final_models(df_panel, share_cols, clr_cols, selected_models, min_country_samples=8):
-    all_hist = df_panel[df_panel["year"].between(2001, 2025)]
-    final_models = {}
+def fit_final_models_multihorizon(df_panel, share_cols, clr_cols, selected_models, horizons=range(1, 6), min_country_samples=5):
+    """Pour chaque horizon h (1 à 5 ans), construit directement la distribution empirique
+    du changement réel observé à h années - pas de composition récursive."""
+    final_models = {h: {} for h in horizons}
 
-    for col, clr_col in zip(share_cols, clr_cols):
-        lag_col = f"{clr_col}_lag1"
+    for h in horizons:
+        for col, clr_col in zip(share_cols, clr_cols):
+            lag_h_col = f"{clr_col}_lag{h}"
+            if lag_h_col not in df_panel.columns:
+                df_panel[lag_h_col] = df_panel.groupby("country")[clr_col].shift(h)
 
-        if selected_models[col] == "naive":
-            sub = all_hist[["country", clr_col, lag_col]].dropna()
-            sub["delta"] = sub[clr_col] - sub[lag_col]
+            sub = df_panel[(df_panel["year"] >= 2015) & df_panel[clr_col].notna() & df_panel[lag_h_col].notna()][["country", clr_col, lag_h_col]]
+            if selected_models[col] == "naive":
+                sub = sub.copy()
+                sub["delta"] = sub[clr_col] - sub[lag_h_col]
+                global_pool = sub["delta"].values
+                delta_by_country = {}
+                for country, g in sub.groupby("country"):
+                    vals = g["delta"].values
+                    delta_by_country[country] = vals if len(vals) >= min_country_samples else global_pool
+                final_models[h][col] = {"type": "naive", "delta_by_country": delta_by_country, "global_pool": global_pool}
 
-            global_pool = sub["delta"].values  # repli si un pays a trop peu de points
-            delta_by_country = {}
-            for country, g in sub.groupby("country"):
-                vals = g["delta"].values
-                delta_by_country[country] = vals if len(vals) >= min_country_samples else global_pool
+            elif selected_models[col] == "gpr_residual_lag":
+                X = sub[[lag_h_col]].values
+                y_delta = (sub[clr_col] - sub[lag_h_col]).values
 
-            final_models[col] = {"type": "naive", "delta_by_country": delta_by_country, "global_pool": global_pool}
+                scaler = StandardScaler()
+                X_scaled = scaler.fit_transform(X)
 
-        elif selected_models[col] == "gpr_residual_lag":
-            sub = all_hist[[clr_col, lag_col]].dropna()
-            X = sub[[lag_col]].values
-            y_delta = (sub[clr_col] - sub[lag_col]).values
+                kernel = ConstantKernel(1.0) * RBF(length_scale=1.0) + WhiteKernel(noise_level=1.0)
+                gpr = GaussianProcessRegressor(kernel=kernel, normalize_y=True, n_restarts_optimizer=5, random_state=42)
+                gpr.fit(X_scaled, y_delta)
 
-            scaler = StandardScaler()
-            X_scaled = scaler.fit_transform(X)
-
-            kernel = ConstantKernel(1.0) * RBF(length_scale=1.0) + WhiteKernel(noise_level=1.0)
-            gpr = GaussianProcessRegressor(kernel=kernel, normalize_y=True, n_restarts_optimizer=5, random_state=42)
-            gpr.fit(X_scaled, y_delta)
-
-            final_models[col] = {"type": "gpr_residual_lag", "model": gpr, "scaler": scaler}
+                final_models[h][col] = {"type": "gpr_residual_lag", "model": gpr, "scaler": scaler}
 
     return final_models
 
 
-def recursive_forecast(df_panel, share_cols, clr_cols, final_models, forecast_years=range(2026, 2031), n_samples=500, random_state=42):
-    """Prévision récursive avec incertitude par échantillonnage (jamais de retransformation
-    directe de l'écart-type : on échantillonne en CLR, on retransforme CHAQUE échantillon,
-    puis on prend les percentiles empiriques après coup)."""
+def forecast_multihorizon(df_panel, share_cols, clr_cols, final_models, forecast_years=range(2026, 2031), n_samples=500, random_state=42):
+    """Prévision DIRECTE par horizon (pas récursive) : chaque année 2025+h est prédite
+    indépendamment à partir de 2025, en utilisant la distribution empirique du changement
+    réel à h années. Élimine l'explosion de variance de la composition récursive."""
     rng = np.random.default_rng(random_state)
 
     start = df_panel[df_panel["year"] == 2025].set_index("country")[clr_cols]
     countries = start.index.tolist()
 
     rows = []
-
-    for country in countries:
-        current = np.tile(start.loc[country].values.astype(float), (n_samples, 1))  # (n_samples, 9)
-
-        for year in forecast_years:
-            new = current.copy()
+    for h, year in zip(range(1, len(list(forecast_years)) + 1), forecast_years):
+        for country in countries:
+            base = np.tile(start.loc[country].values.astype(float), (n_samples, 1))
 
             for j, (col, clr_col) in enumerate(zip(share_cols, clr_cols)):
-                info = final_models[col]
+                info = final_models[h][col]
+
                 if info["type"] == "naive":
                     deltas = rng.choice(info["delta_by_country"].get(country, info["global_pool"]), size=n_samples, replace=True)
                 else:
-                    lag_scaled = info["scaler"].transform(current[:, j].reshape(-1, 1))
+                    lag_scaled = info["scaler"].transform(base[:, j].reshape(-1, 1))
                     mean_delta, std_delta = info["model"].predict(lag_scaled, return_std=True)
                     deltas = rng.normal(mean_delta, std_delta)
 
-                new[:, j] = current[:, j] + deltas
+                base[:, j] = base[:, j] + deltas
 
-            current = new
-            pct_samples = softmax(current, axis=1) * 100  # retransformation PAR échantillon
+            pct_samples = softmax(base, axis=1) * 100
 
             row = {"country": country, "year": year}
             for j, col in enumerate(share_cols):
@@ -367,3 +367,66 @@ def recursive_forecast(df_panel, share_cols, clr_cols, final_models, forecast_ye
             rows.append(row)
 
     return pd.DataFrame(rows)
+
+
+
+
+def plot_country_forecast(country, df_panel, forecast_2030, share_cols):
+    hist = df_panel[(df_panel["country"] == country) & (df_panel["year"] <= 2025)]
+    fcst = forecast_2030[forecast_2030["country"] == country].sort_values("year")
+
+    fig, axes = plt.subplots(3, 3, figsize=(15, 10), sharex=True)
+    axes = axes.flatten()
+
+    for i, col in enumerate(share_cols):
+        ax = axes[i]
+        ax.plot(hist["year"], hist[col], color="steelblue", label="Historique")
+        ax.plot(fcst["year"], fcst[f"{col}_p50"], color="darkorange", label="Prévision (médiane)")
+        ax.fill_between(fcst["year"], fcst[f"{col}_p5"], fcst[f"{col}_p95"], color="darkorange", alpha=0.2, label="Intervalle 90%")
+        ax.set_title(col.replace("_energy_share_pct", ""))
+        ax.set_ylim(bottom=0)
+
+    axes[0].legend(fontsize=8)
+    fig.suptitle(f"Mix énergétique — {country} (historique + prévision 2026-2030)")
+    plt.tight_layout()
+    plt.show()
+
+
+    
+def aggregate_forecast_by_group(df_panel, forecast_2030, share_cols, group_series, weight_col="total_energy_twh"):
+    """group_series : pd.Series indexée par country, donnant le groupe (cluster, is_oecd, etc.).
+    Agrégation pondérée par la consommation totale d'énergie 2025."""
+    weights_2025 = df_panel[df_panel["year"] == 2025].set_index("country")[weight_col]
+
+    merged = forecast_2030.merge(weights_2025.rename("weight"), left_on="country", right_index=True, how="left")
+    merged["group"] = merged["country"].map(group_series)
+
+    rows = []
+    for (year, group), g in merged.groupby(["year", "group"]):
+        row = {"year": year, "group": group, "n_countries": g["country"].nunique()}
+        for col in share_cols:
+            row[col] = np.average(g[f"{col}_p50"], weights=g["weight"])
+        rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def plot_group_comparison(agg_forecast, share_cols, group_col="group", title="Comparaison par groupe"):
+    groups = agg_forecast[group_col].unique()
+    colors = plt.cm.tab10(np.linspace(0, 1, len(groups)))
+
+    fig, axes = plt.subplots(3, 3, figsize=(15, 10), sharex=True)
+    axes = axes.flatten()
+
+    for i, col in enumerate(share_cols):
+        ax = axes[i]
+        for g, color in zip(groups, colors):
+            sub = agg_forecast[agg_forecast[group_col] == g].sort_values("year")
+            ax.plot(sub["year"], sub[col], marker="o", color=color, label=str(g))
+        ax.set_title(col.replace("_energy_share_pct", ""))
+        ax.set_ylim(bottom=0)
+
+    axes[0].legend(fontsize=8)
+    fig.suptitle(title)
+    plt.tight_layout()
+    plt.show()
