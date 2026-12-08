@@ -110,16 +110,17 @@ def build_dynamics_features_leakfree(df_panel, clr_cols_pca, var_threshold=0.80)
     )
 
     Z = linkage(X_scaled, method="ward")
-    pca_scores["cluster_leakfree"] = fcluster(Z, t=3, criterion="maxclust")
+    pca_scores["cluster_forecast_only"] = fcluster(Z, t=3, criterion="maxclust")
 
-    print("Tailles de clusters :", pca_scores["cluster_leakfree"].value_counts().sort_index().to_dict())
+    print("Tailles de clusters (features internes, non comparables à RQ1) :", pca_scores["cluster_forecast_only"].value_counts().sort_index().to_dict())
+    
 
     return pca_scores
 
 
 def merge_country_features(df_panel, pca_scores):
     dyn_pc_cols = [c for c in pca_scores.columns if c.startswith("dyn_pc")]
-    cluster_onehot = pd.get_dummies(pca_scores["cluster_leakfree"], prefix="cluster_lf")
+    cluster_onehot = pd.get_dummies(pca_scores["cluster_forecast_only"], prefix="cluster_lf")
     country_features = pca_scores[dyn_pc_cols].join(cluster_onehot)
     df_panel = df_panel.merge(country_features, left_on="country", right_index=True, how="left")
     return df_panel, list(country_features.columns)
@@ -303,6 +304,11 @@ def fit_final_models_multihorizon(df_panel, share_cols, clr_cols, selected_model
             lag_h_col = f"{clr_col}_lag{h}"
             if lag_h_col not in df_panel.columns:
                 df_panel[lag_h_col] = df_panel.groupby("country")[clr_col].shift(h)
+            
+                # Modèle final (déployé) ré-entraîné sur une fenêtre plus large que celle
+                # utilisée pour la comparaison naïf/GPR (train <= 2015) : une fois la
+                # sélection de modèle terminée, il n'y a plus de "futur" à protéger, donc
+                # on maximise l'information disponible (2015-2025) pour la prévision réelle.
 
             sub = df_panel[(df_panel["year"] >= 2015) & df_panel[clr_col].notna() & df_panel[lag_h_col].notna()][["country", clr_col, lag_h_col]]
             if selected_models[col] == "naive":
