@@ -10,37 +10,12 @@ import pandas as pd
 
 from clustering_utils import multiplicative_replacement, clr_transform, calcul_pente
 
-def extrapolate_macro(df, country_col, year_col, value_col, forecast_years):
-    forecasts = []
-
-    for country, g in df.groupby(country_col):
-        g = g[[year_col, value_col]].dropna()
-
-        if len(g) < 2:
-            continue  # pas assez de points pour une tendance
-
-        slope, intercept = np.polyfit(g[year_col], g[value_col], 1)
-
-        for year in forecast_years:
-            pred = slope * year + intercept
-            forecasts.append({
-                country_col: country,
-                year_col: year,
-                value_col: max(pred, 0)  # borne physique : pas de valeurs négatives
-            })
-
-    return pd.DataFrame(forecasts)
 # ============================================
 # ============================================
 def inverse_clr_row(clr_values):
     exp_vals = np.exp(clr_values)
     return exp_vals / exp_vals.sum() * 100
-# ============================================
-# ============================================
-# ============================================
-# ============================================
-# ============================================
-# ============================================
+
 # ============================================
 # ============================================
 def build_df_panel(df_analyse_c, share_cols, clr_cols):
@@ -395,8 +370,8 @@ def plot_country_forecast(country, df_panel, forecast_2030, share_cols):
     axes[0].legend(fontsize=8)
     fig.suptitle(f"Mix énergétique — {country} (historique + prévision 2026-2030)")
     plt.tight_layout()
+    plt.savefig(f"fig/forecast_{country.replace(' ', '_')}.png", dpi=300, bbox_inches="tight")
     plt.show()
-
 
     
 def aggregate_forecast_by_group(df_panel, forecast_2030, share_cols, group_series, weight_col="total_energy_twh"):
@@ -419,7 +394,8 @@ def aggregate_forecast_by_group(df_panel, forecast_2030, share_cols, group_serie
 
 def plot_group_comparison(agg_forecast, share_cols, group_col="group", title="Comparaison par groupe"):
     groups = agg_forecast[group_col].unique()
-    colors = plt.cm.tab10(np.linspace(0, 1, len(groups)))
+    colors = plt.cm.Set2(np.linspace(0, 1, len(groups)))
+    colors = [colors[i % 8] for i in range(len(groups))] 
 
     fig, axes = plt.subplots(3, 3, figsize=(15, 10), sharex=True)
     axes = axes.flatten()
@@ -435,4 +411,5 @@ def plot_group_comparison(agg_forecast, share_cols, group_col="group", title="Co
     axes[0].legend(fontsize=8)
     fig.suptitle(title)
     plt.tight_layout()
-    plt.show()
+    safe_title = title.lower().replace(" ", "_").replace("/", "").replace("é", "e").replace("è", "e")
+    plt.savefig(f"fig/{safe_title}.png", dpi=300, bbox_inches="tight")
