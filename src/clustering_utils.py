@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import os
 from sklearn.mixture import GaussianMixture
 from sklearn.metrics import (
     silhouette_score, silhouette_samples,
@@ -10,6 +11,7 @@ from sklearn.metrics import (
 )
 from scipy.cluster.hierarchy import dendrogram, linkage, fcluster, cophenet
 from scipy.spatial.distance import pdist
+
 # ============================================
 # PRÉTRAITEMENT COMPOSITIONNEL : zéros + CLR + lissage
 # ============================================
@@ -301,7 +303,7 @@ def hierarchical_analysis(X, label, method="ward"):
     )
 
     # Dendrogramme
-    plt.figure(figsize=(14, 6))
+    fig = plt.figure(figsize=(14, 6))
 
     dendrogram(
         Z,
@@ -339,7 +341,8 @@ def hierarchical_analysis(X, label, method="ward"):
     print(f"\n--- {label} : silhouette par k ---")
 
 
-    return Z, df_results
+    return Z, df_results, fig
+
 
 # ============================================================
 # AFFICHAGE DES CLUSTERS HIÉRARCHIQUES
