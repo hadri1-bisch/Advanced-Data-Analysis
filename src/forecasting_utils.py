@@ -361,14 +361,14 @@ def plot_country_forecast(country, df_panel, forecast_2030, share_cols):
 
     for i, col in enumerate(share_cols):
         ax = axes[i]
-        ax.plot(hist["year"], hist[col], color="steelblue", label="Historique")
-        ax.plot(fcst["year"], fcst[f"{col}_p50"], color="darkorange", label="Prévision (médiane)")
-        ax.fill_between(fcst["year"], fcst[f"{col}_p5"], fcst[f"{col}_p95"], color="darkorange", alpha=0.2, label="Intervalle 90%")
+        ax.plot(hist["year"], hist[col], color="steelblue", label="Historical")
+        ax.plot(fcst["year"], fcst[f"{col}_p50"], color="darkorange", label="Forecast (median)")
+        ax.fill_between(fcst["year"], fcst[f"{col}_p5"], fcst[f"{col}_p95"], color="darkorange", alpha=0.2, label="90% interval")
         ax.set_title(col.replace("_energy_share_pct", ""))
         ax.set_ylim(bottom=0)
 
     axes[0].legend(fontsize=8)
-    fig.suptitle(f"Mix énergétique — {country} (historique + prévision 2026-2030)")
+    fig.suptitle(f"Energy Mix — {country} (historical + 2026-2030 forecast)")
     plt.tight_layout()
     plt.savefig(f"fig/forecast_{country.replace(' ', '_')}.png", dpi=300, bbox_inches="tight")
     plt.show()
