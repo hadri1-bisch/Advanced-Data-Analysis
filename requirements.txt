@@ -1,0 +1,31 @@
+# Data manipulation & numerical computing
+
+numpy>=1.24.0
+
+pandas>=2.0.0
+
+scipy>=1.10.0
+
+
+
+# Machine Learning & Statistical Modeling
+
+scikit-learn>=1.3.0
+
+statsmodels>=0.14.0
+
+
+
+# Visualization
+
+matplotlib>=3.7.0
+
+seaborn>=0.12.0
+
+
+
+# Notebooks & environment
+
+jupyter>=1.0.0
+
+ipykernel>=6.25.0
