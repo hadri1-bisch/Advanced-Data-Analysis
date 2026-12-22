@@ -33,6 +33,25 @@ def multiplicative_replacement(df, cols, delta_frac=0.65):
         )
     return X_repl
 # ============================================
+def variation_moyenne(df, share_cols, poids=None):
+    def moyenne(d):
+        w = None if poids is None else d[poids]
+        return pd.Series(np.average(d[share_cols], weights=w, axis=0), index=share_cols)
+
+    avant = moyenne(df[df["year"] <= 2015])
+    apres = moyenne(df[df["year"] >= 2016])
+    return apres - avant
+
+
+def tableau_variations(df, share_cols):
+    variations = pd.DataFrame({
+        (groupe, ponderation): variation_moyenne(df[df["is_oecd"] == statut], share_cols, poids)
+        for groupe, statut in [("OECD", True), ("Non-OECD", False)]
+        for ponderation, poids in [("simple", None), ("weighted", "total_energy_twh")]
+    })
+    return variations.round(2)
+
+# ============================================
 # ============================================
 def clr_transform(df, cols):
     """Log-ratio centré (Aitchison, 1986)."""
@@ -610,3 +629,38 @@ def build_cluster_profiles(df_energy,candidate_models, energy_variables):
         pd.concat(profiles, ignore_index=True),
         pd.concat(cluster_sizes, ignore_index=True)
     )
+###########
+def stabilite_partition(X, partition, n_iter=100, fraction=0.80, random_state=42):
+    """partition : fonction qui reçoit X et renvoie les groupes.
+    Renvoie l'ARI moyen et l'indice de Jaccard moyen de chaque pays."""
+    rng = np.random.default_rng(random_state)
+    n = len(X)
+    ref = np.asarray(partition(X))
+    aris, somme, tirages = [], np.zeros(n), np.zeros(n)
+
+    for _ in range(n_iter):
+        idx = rng.choice(n, size=int(round(n * fraction)), replace=False)
+        a, b = ref[idx], np.asarray(partition(X.iloc[idx]))
+        aris.append(adjusted_rand_score(a, b))
+        meme_a, meme_b = a[:, None] == a, b[:, None] == b
+        somme[idx] += (meme_a & meme_b).sum(axis=1) / (meme_a | meme_b).sum(axis=1)
+        tirages[idx] += 1
+
+    return np.mean(aris), pd.Series(somme / tirages, index=X.index)
+
+
+def test_permutation(groupes, clusters, n_perm=10000, random_state=42):
+    """V de Cramér et p-valeur par permutation."""
+    a = pd.factorize(np.asarray(groupes))[0]
+    b = pd.factorize(np.asarray(clusters))[0]
+    n, r, c = len(a), a.max() + 1, b.max() + 1
+    attendu = np.outer(np.bincount(a), np.bincount(b)) / n
+
+    def chi2(x):
+        observe = np.bincount(x * c + b, minlength=r * c).reshape(r, c)
+        return ((observe - attendu) ** 2 / attendu).sum()
+
+    rng = np.random.default_rng(random_state)
+    obs = chi2(a)
+    p = (1 + sum(chi2(rng.permutation(a)) >= obs - 1e-12 for _ in range(n_perm))) / (n_perm + 1)
+    return {"cramer_v": round(float(np.sqrt(obs / (n * (min(r, c) - 1)))), 3), "p_value": round(float(p), 4)}
