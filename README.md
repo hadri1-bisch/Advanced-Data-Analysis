@@ -1,165 +1,74 @@
-# Advanced-Data-Analysis Unsupervised Analysis of International Energy Transition Pathways (2000–2025): Energy Mix Typologies and Positioning of OECD Countries
+# Unsupervised Analysis of National Energy Mixes (2000–2024)
 
-This repository contains the data preparation pipeline, exploratory data analysis, dimensionality reduction (PCA), clustering, and compositional forecasting framework developed for the Advanced Data Analysis university course. The project analyzes and forecasts national primary energy shares (*_energy_share_pct) from 2000 to 2025, producing multi-horizon projections for 2026–2030 while respecting compositional constraints (strict positivity and unit sum, i.e., $100\%$).
+This project groups 71 countries by the composition of their primary energy mix, compares OECD and non-OECD countries, and tests whether regression models forecast these mixes better than simple persistence. It was written for the course Advanced Data Analytics (HEC Lausanne, autumn 2026); the paper is in `paper.pdf`.
 
-Repository Structure
+## Installation
 
-Reference branch: final
+Python 3.13.
 
-Advanced-Data-Analysis/
-├── .gitignore
+```bash
+git clone https://github.com/hadri1-bisch/Advanced-Data-Analysis.git
+cd Advanced-Data-Analysis
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## How to run
+
+Run the notebooks in this order, each from top to bottom on a fresh kernel. Each one reads the files written by the previous ones.
+
+| Notebook | What it does | Main output | Time |
+|---|---|---|---|
+| `notebooks/01_data_preparation.ipynb` | Cleans the raw data and selects the sample | `data/processed/df_analyse_c.pkl` | < 1 min |
+| `notebooks/02_eda.ipynb` | Compares OECD and non-OECD countries, correlations | `df_analyse_c_enriched.csv`, figures | < 1 min |
+| `notebooks/03_pca.ipynb` | Principal component analysis of four representations | `models/`, figures | < 1 min |
+| `notebooks/04_clustering.ipynb` | Compares K-means, GMM and Ward; stability; retained typology | cluster assignments, figures | about 5 min |
+| `notebooks/05_forecasting.ipynb` | Compares persistence, GPR and Ridge; projections for 2025–2030 | `forecast_2025_2030.pkl`, figures, LaTeX tables | about 20 min |
+
+Times were measured on a 4-core CPU. No GPU is needed. Notebook 4 needs an internet connection to export the map.
+
+From the repository root, the whole pipeline can also be run with:
+
+```bash
+for n in notebooks/0*.ipynb; do jupyter nbconvert --to notebook --execute --inplace "$n"; done
+```
+
+Figures and LaTeX tables are written to `notebooks/fig/`. Random seeds are fixed.
+
+## Structure
+
+```text
+├── paper.pdf
 ├── README.md
 ├── requirements.txt
 ├── data/
-│   ├── owid_energy.csv                           # Raw Our World in Data energy dataset
-│   └── processed/
-│       ├── df_analyse_c.pkl                      # Cleaned panel dataset (46 countries, 2000–2025)
-│       ├── df_analyse_c_enriched.csv             # Enriched dataset exported as CSV
-│       ├── df_OCDE.pkl                           # OECD country subset
-│       ├── df_non_oecd.pkl                       # Non-OECD country subset
-│       ├── ward_cluster_assignment.pkl           # Ward hierarchical cluster assignments
-│       ├── df_temporal_ward.pkl                  # Temporal panel merged with Ward clusters
-│       ├── annual_cluster_profiles_ward.pkl      # Annual energy mix profiles by Ward cluster
-│       ├── period_profiles_ward.pkl              # Period-level profiles by Ward cluster
-│       ├── period_changes_ward.pkl               # Period-to-period energy mix changes by cluster
-│       └── forecast_2025_2030.pkl                # Generated forecasts for 2025–2030
-├── models/
-│   ├── df_diff_pca.pkl                           # PCA-transformed first-difference features
-│   ├── df_dynamics_pca.pkl                       # PCA-transformed dynamics features
-│   ├── df_mean_pca.pkl                           # PCA-transformed mean energy mix features
-│   ├── df_means_pca.pkl                          # PCA-transformed multi-period means features
-│   ├── pca_diff.pkl                              # Fitted PCA model (differences)
-│   ├── pca_dynamics.pkl                          # Fitted PCA model (dynamics)
-│   ├── pca_mean.pkl                              # Fitted PCA model (mean)
-│   ├── pca_means.pkl                             # Fitted PCA model (means)
-│   ├── scaler_diff.pkl                           # Fitted scaler (differences)
-│   ├── scaler_dynamics.pkl                       # Fitted scaler (dynamics)
-│   ├── scaler_mean.pkl                           # Fitted scaler (mean)
-│   └── scaler_means.pkl                          # Fitted scaler (means)
-├── notebooks/
-│   ├── 01_data_preparation.ipynb                 # Data cleaning, panel filtering, and export
-│   ├── 02_eda.ipynb                              # Simplex checks, pre/post-2016 & OECD comparisons, correlations
-│   ├── 03_pca.ipynb                              # Principal Component Analysis across 4 feature representations
-│   ├── 04_clustering.ipynb                       # K-Means and Ward hierarchical clustering & stability analysis
-│   ├── 05_forecasting.ipynb                      # Compositional forecasting (GPR & Ridge), evaluation, and 2026–2030 projections
-│   ├── diagnostic_gpr_h1.tex                     # LaTeX diagnostic table for 1-step-ahead GPR
-│   ├── forecast_2025_2030.pkl                    # Forecast output copy in notebooks directory
-│   ├── tableau_macro_variables.png               # Summary table figure of macroeconomic variables
-│   └── fig/                                      # Generated figures, maps, HTML tables, and LaTeX tables
-│       ├── comparaison_4_pca.png
-│       ├── correlation_all.png
-│       ├── correlation_diff.png
-│       ├── correlation_non_oecd.png
-│       ├── correlation_oecd.png
-│       ├── countries_by_cluster_group_table.html
-│       ├── countries_by_cluster_group_table.png
-│       ├── cumulative_variance_comparison.png
-│       ├── electricity_demand_evolution.pdf
-│       ├── electricity_demand_evolution.png
-│       ├── energy_mix_changes_bar.png
-│       ├── energy_mix_cluster_1.png
-│       ├── energy_mix_cluster_2.png
-│       ├── energy_mix_cluster_3.png
-│       ├── energy_mix_trends_oecd.png
-│       ├── forecast_Brazil.png
-│       ├── forecast_China.png
-│       ├── forecast_France.png
-│       ├── forecast_Germany.png
-│       ├── forecast_Israel.png
-│       ├── forecast_United_States.png
-│       ├── forecast_vs_persistence.png
-│       ├── heatmap_correlations.png
-│       ├── hierarchical_energy_dynamics.png
-│       ├── hierarchical_mean_energy_mix.png
-│       ├── map_clusters.html
-│       ├── map_clusters.png
-│       ├── mix_energetique_2026-2030_—_ocde_vs_non-ocde.png
-│       ├── mix_energetique_2026-2030_—_par_cluster_de_trajectoire.png
-│       ├── pca_loadings_heatmap.pdf
-│       ├── pca_mean_loadings_heatmap.pdf
-│       ├── pca_mean_loadings_heatmap.png
-│       ├── period_changes_table.png
-│       ├── proportion_within_group_cluster_ward.html
-│       ├── proportion_within_group_cluster_ward.png
-│       ├── stability_countries_kmeans_ward.png
-│       ├── tab_covariates.tex
-│       ├── tab_kernels.tex
-│       ├── tab_models.tex
-│       └── tableau_macro_variables.png
+│   ├── owid_energy.csv        raw data
+│   └── processed/             written by the notebooks
+├── models/                    PCA models and scores, written by notebook 3
+├── notebooks/                 one notebook per stage
+│   └── fig/                   figures and tables
 └── src/
-    ├── clustering_utils.py                       # Helper functions for clustering and cluster analysis
-    └── forecasting_utils.py                      # CLR transforms, splits, leak-free PCA/clustering, GPR & Ridge models, evaluation & plots
+    ├── clustering_utils.py    log-ratio transform, clustering, stability, permutation test
+    └── forecasting_utils.py   panel, models, persistence, intervals, plots
+```
 
-Pipeline and Methodology
+## Data
 
-1. Data Preparation (notebooks/01_data_preparation.ipynb)
+`data/owid_energy.csv` is the Energy dataset of [Our World in Data](https://ourworldindata.org/datasets/energy/owid-energy), version of 10 September 2026 (19,494 rows, 130 columns). Our World in Data publishes its data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), unless stated otherwise. The original sources, including the Energy Institute and Ember, keep their own terms.
 
-Filters the raw data/owid_energy.csv dataset to the 2000–2025 window.
+Suggested citation: Energy Institute, *Statistical Review of World Energy* (2026) and other sources, with major processing by Our World in Data.
 
-Retains entities with at least 25 distinct observation years and zero missing values across primary energy share variables (*_energy_share_pct).
+Cleaning, in notebook 1:
 
-Excludes geographic and income aggregates to isolate national energy mixes.
+- The period is limited to 2000–2024: 6,324 rows and 255 entities, including aggregates such as continents.
+- Entities without all 25 years are removed: 6,250 rows and 250 entities remain.
+- 501 blank biofuel shares are set to zero, because the eight other shares already sum to 100%.
+- Aggregates and countries with a missing energy or electricity value are removed. The final sample has 71 countries (36 OECD, 35 non-OECD) and 1,775 rows.
+- GDP is missing in 142 rows (2023–2024). It is not imputed and not used in any model.
 
-Exports the cleaned panel dataset (46 countries, 1,196 country-year rows) to data/processed/df_analyse_c.pkl while preserving un-imputed missingness in auxiliary variables such as gdp (2023–2025).
+The year 2025 is used only once, to check the projections.
 
-2. Exploratory Data Analysis (notebooks/02_eda.ipynb)
+## Tools
 
-Verifies compositional closure by inspecting how closely the nine primary energy share columns sum to $100\%$.
-
-Compares pre-2016 (< 2016) and post-2016 (>= 2016) average energy mixes across the full sample as well as OECD (df_OCDE.pkl) vs. non-OECD (df_non_oecd.pkl) subsets.
-
-Produces correlation heatmaps across levels and differences (correlation_all.png, correlation_diff.png, correlation_oecd.png, correlation_non_oecd.png).
-
-3. Principal Component Analysis (notebooks/03_pca.ipynb)
-
-Evaluates four distinct feature representations: mean energy mix (mean), multi-period means (means), first differences (diff), and energy dynamics (dynamics).
-
-Saves fitted scalers, PCA objects, and transformed DataFrames in models/.
-
-Compares cumulative explained variance (cumulative_variance_comparison.png), 4-PCA comparisons (comparaison_4_pca.png), and loadings heatmaps.
-
-4. Clustering (notebooks/04_clustering.ipynb & src/clustering_utils.py)
-
-Applies K-Means and Ward hierarchical clustering to group countries by energy mix structure and temporal dynamics.
-
-Evaluates cluster assignment stability (stability_countries_kmeans_ward.png) and maps cluster memberships globally (map_clusters.html, map_clusters.png).
-
-Exports cluster assignments and period profiles to data/processed/.
-
-5. Compositional Forecasting (notebooks/05_forecasting.ipynb & src/forecasting_utils.py)
-
-Because energy shares lie on a simplex (non-negative components summing to $100\%$), the forecasting pipeline operates in unconstrained space using the Centered Log-Ratio (CLR) transformation and maps predictions back to the simplex via the inverse CLR transformation.
-
-Temporal Split: Training on 2001–2015, out-of-sample evaluation on 2016–2024, projection anchor at 2025, and multi-horizon forecasts for 2026–2030.
-
-Leak-Free Feature Engineering: Slope-difference, PCA, and clustering features are fitted strictly on the training period (2001–2015).
-
-Models: Standard and residual formulations of Gaussian Process Regression (GPR) and Ridge Regression, benchmarked against persistence (forecast_vs_persistence.png).
-
-Diagnostics & Outputs: Generates LaTeX summary tables (diagnostic_gpr_h1.tex, tab_covariates.tex, tab_kernels.tex, tab_models.tex), country-level forecasts (Brazil, China, France, Germany, Israel, United States), and group-level projections for OECD vs. non-OECD and trajectory clusters.
-
-Setup and Reproducibility
-
-Clone the repository and checkout the final branch
-
-git clone https://github.com/hadri1-bisch/Advanced-Data-Analysis.git
-cd Advanced-Data-Analysis
-git checkout final
-
-Create a virtual environment and install dependencies
-
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-Run the notebooks in sequence
-
-jupyter notebook
-
-Execute 01_data_preparation.ipynb through 05_forecasting.ipynb in order.
-
-Data Source and Reference
-
-Dataset: Our World in Data, Energy Dataset (data/owid_energy.csv).
-
-Repository Branch: https://github.com/hadri1-bisch/Advanced-Data-Analysis/tree/final.
+The use of generative AI is declared in the appendix of the paper and in the code where it applies.

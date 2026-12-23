@@ -361,3 +361,6 @@ def plot_country_forecast(country, df, forecast, share_cols):
     plt.tight_layout()
     plt.savefig(f"fig/forecast_{country.replace(' ', '_')}.png", dpi=300, bbox_inches="tight")
     plt.show()
+
+    # AI assistance: parts of this code were written or corrected with Claude (Anthropic),
+# which was asked to review the analysis, fix errors, and propose replacement code.

@@ -664,3 +664,6 @@ def test_permutation(groupes, clusters, n_perm=10000, random_state=42):
     obs = chi2(a)
     p = (1 + sum(chi2(rng.permutation(a)) >= obs - 1e-12 for _ in range(n_perm))) / (n_perm + 1)
     return {"cramer_v": round(float(np.sqrt(obs / (n * (min(r, c) - 1)))), 3), "p_value": round(float(p), 4)}
+
+# AI assistance: parts of this code were written or corrected with Claude (Anthropic),
+# which was asked to review the analysis, fix errors, and propose replacement code.
