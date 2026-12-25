@@ -39,18 +39,37 @@ Figures and LaTeX tables are written to `notebooks/fig/`. Random seeds are fixed
 ## Structure
 
 ```text
-├── paper.pdf
+Advanced-Data-Analysis/
 ├── README.md
-├── requirements.txt
+├── paper.pdf                              final paper
+├── video_presentation.mov                 recorded presentation (about 15 min)
+├── requirements.txt                       Python dependencies
+├── .gitignore
 ├── data/
-│   ├── owid_energy.csv        raw data
-│   └── processed/             written by the notebooks
-├── models/                    PCA models and scores, written by notebook 3
-├── notebooks/                 one notebook per stage
-│   └── fig/                   figures and tables
+│   ├── owid_energy.csv                    raw data (Our World in Data)
+│   └── processed/                         written by the notebooks
+│       ├── df_analyse_c.pkl               N1: balanced panel, 71 countries, 2000–2024
+│       ├── df_analyse_c_enriched.csv      N2: panel with OECD membership
+│       ├── df_OCDE.pkl                    N2: OECD countries
+│       ├── df_non_oecd.pkl                N2: non-OECD countries
+│       ├── ward_cluster_assignment.pkl    N4: group of each country
+│       ├── df_temporal_ward.pkl           N4: annual data with groups
+│       ├── annual_cluster_profiles_ward.pkl   N4: annual average mix by group
+│       ├── period_profiles_ward.pkl       N4: average mix by group and subperiod
+│       ├── period_changes_ward.pkl        N4: change between subperiods by group
+│       └── forecast_2025_2030.pkl         N5: projections and intervals
+├── models/                                N3: fitted scalers, PCA models and scores (12 files)
+├── notebooks/
+│   ├── 01_data_preparation.ipynb          N1
+│   ├── 02_eda.ipynb                       N2
+│   ├── 03_pca.ipynb                       N3
+│   ├── 04_clustering.ipynb                N4
+│   ├── 05_forecasting.ipynb               N5
+│   ├── diagnostic_gpr_h1.tex              N5: GPR diagnostics
+│   └── fig/                               figures and LaTeX tables
 └── src/
-    ├── clustering_utils.py    log-ratio transform, clustering, stability, permutation test
-    └── forecasting_utils.py   panel, models, persistence, intervals, plots
+    ├── clustering_utils.py                log-ratio transform, clustering, stability, permutation test
+    └── forecasting_utils.py               predictors, models, persistence, intervals, plots
 ```
 
 ## Data
